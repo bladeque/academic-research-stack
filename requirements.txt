@@ -1,4 +1,9 @@
-sentence-transformers
-pymupdf
-requests
-numpy
+# Prefer: pip install -e .
+faiss-cpu>=1.8
+httpx>=0.27
+numpy>=1.26
+pydantic>=2.6
+pymupdf>=1.24
+rapidfuzz>=3.6
+sentence-transformers>=3.0
+tenacity>=8.2

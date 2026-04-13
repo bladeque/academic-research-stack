@@ -1,14 +1,17 @@
-import fitz  # PyMuPDF
-import re
-import os
 import logging
-from typing import List, Dict, Any
-from tools.registry import registry, tool_result, tool_error
+import os
+import re
+from typing import Any
+
+import fitz  # PyMuPDF
+
+from tools.bibliography import extract_structured_references
+from tools.registry import registry, tool_error, tool_result
 
 logger = logging.getLogger(__name__)
 
 
-def extract_citations_from_pdf(pdf_path: str) -> List[Dict[str, Any]]:
+def extract_citations_from_pdf(pdf_path: str) -> list[dict[str, Any]]:
     """
     Extracts potential citations and their surrounding context from a PDF.
     Uses heuristic patterns: [number] or (Author, Year).
@@ -46,13 +49,13 @@ def extract_citations_from_pdf(pdf_path: str) -> List[Dict[str, Any]]:
 
         doc.close()
         return all_citations
-    except Exception as e:
-        logger.exception(f"Error analyzing PDF {pdf_path}: {e}")
-        raise e
+    except Exception:
+        logger.exception("Error analyzing PDF %s", pdf_path)
+        raise
 
 
 def classify_citation_intent(context_snippet: str) -> str:
-    """Uses LLM to classify citation intent as Supportive, Contradictory, or Foundational."""
+    """Classify citation intent from local context (keyword heuristics)."""
     if not context_snippet:
         return "Foundational"
 
@@ -72,8 +75,9 @@ def classify_citation_intent(context_snippet: str) -> str:
     return "Foundational"
 
 
-def handle_analyze_pdf(args, **kwargs):
+def handle_analyze_pdf(args: dict[str, Any], **kwargs: Any) -> dict[str, Any]:
     pdf_path = args.get("file_path")
+    mode = args.get("mode", "in_text")
     if not pdf_path:
         return tool_error("Missing 'file_path' argument")
 
@@ -81,8 +85,19 @@ def handle_analyze_pdf(args, **kwargs):
         return tool_error(f"File not found: {pdf_path}")
 
     try:
-        citations = extract_citations_from_pdf(pdf_path)
-        return tool_result(success=True, citations=citations)
+        if mode == "in_text":
+            return tool_result(
+                success=True, citations=extract_citations_from_pdf(pdf_path)
+            )
+        if mode == "references":
+            return tool_result(
+                success=True, structured_references=extract_structured_references(pdf_path)
+            )
+        return tool_result(
+            success=True,
+            citations=extract_citations_from_pdf(pdf_path),
+            structured_references=extract_structured_references(pdf_path),
+        )
     except Exception as e:
         return tool_error(str(e))
 
@@ -95,9 +110,15 @@ registry.register(
         "type": "object",
         "properties": {
             "file_path": {"type": "string", "description": "Absolute path to the PDF file to analyze"},
+            "mode": {
+                "type": "string",
+                "enum": ["in_text", "references", "both"],
+                "default": "in_text",
+                "description": "in_text: heuristic markers; references: bibliography/DOI extraction; both",
+            },
         },
         "required": ["file_path"],
-        "description": "Extracts bibliography citations and surrounding context from a PDF file.",
+        "description": "Extracts in-text citation markers and/or structured reference entries from a PDF.",
     },
     handler=handle_analyze_pdf,
     emoji="🔍"
